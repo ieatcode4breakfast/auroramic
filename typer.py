@@ -8,6 +8,8 @@ import threading
 import time
 import uuid
 
+from dictation_text import format_dictation_insert
+
 # Pointer-sized unsigned/signed integers matching x86 (4 bytes) and x64 (8 bytes).
 ULONG_PTR = ctypes.c_ulonglong if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_ulong
 LONG_PTR = ctypes.c_ssize_t
@@ -43,6 +45,9 @@ UIA_VALUE_PATTERN_ID = 10002
 UIA_TEXT_PATTERN2_ID = 10024
 UIA_TEXT_EDIT_PATTERN_ID = 10032
 UIA_EDIT_CONTROL_TYPE = 50004
+UIA_TEXT_UNIT_CHARACTER = 0
+UIA_ENDPOINT_START = 0
+UIA_ENDPOINT_END = 1
 
 _HIGH_SURROGATE_MIN = 0xD800
 _HIGH_SURROGATE_MAX = 0xDBFF
@@ -251,6 +256,7 @@ class TextTyper:
         self._user32 = ctypes.windll.user32
         self._kernel32 = ctypes.windll.kernel32
         self._ole32 = ctypes.windll.ole32
+        self._oleaut32 = ctypes.windll.oleaut32
         self._configure_win32_prototypes()
 
         self._ibeam_cursor = self._user32.LoadCursorW(
@@ -361,6 +367,11 @@ class TextTyper:
             ctypes.POINTER(ctypes.c_void_p),
         ]
         self._ole32.CoCreateInstance.restype = ctypes.c_long
+        self._ole32.CoUninitialize.argtypes = []
+        self._ole32.CoUninitialize.restype = None
+
+        self._oleaut32.SysFreeString.argtypes = [ctypes.c_void_p]
+        self._oleaut32.SysFreeString.restype = None
 
     def configure_no_activate_window(self, hwnd: int) -> None:
         """Apply WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TOOLWINDOW to hwnd."""
@@ -599,6 +610,265 @@ class TextTyper:
             if elem_ptr.value:
                 self._com_release(elem_ptr.value)
 
+    def _read_range_text(self, text_range: int, max_chars: int = 2) -> str | None:
+        """Read up to max_chars from an IUIAutomationTextRange and free its BSTR."""
+        bstr = ctypes.c_void_p()
+        hr = int(
+            self._com_call(
+                text_range,
+                12,  # IUIAutomationTextRange::GetText
+                ctypes.c_long,
+                [ctypes.c_int, ctypes.POINTER(ctypes.c_void_p)],
+                max_chars,
+                ctypes.byref(bstr),
+            )
+        )
+        if hr < 0:
+            if bstr.value:
+                self._oleaut32.SysFreeString(bstr)
+            return None
+        if not bstr.value:
+            return ""
+        try:
+            return ctypes.wstring_at(bstr.value)
+        finally:
+            self._oleaut32.SysFreeString(bstr)
+
+    def _read_surrounding_text(self) -> tuple[str | None, str | None]:
+        """Best-effort read of up to 2 chars before and after the active caret/selection.
+
+        Returns ``(before, after)`` when the focused control exposes UI Automation
+        TextPattern2, or ``(None, None)`` when surrounding text is unavailable.
+        """
+        uia = getattr(self._uia_local, "uia", None)
+        owned_uia: int | None = None
+        should_uninit = False
+
+        elem_ptr = ctypes.c_void_p()
+        tp2_pat: int | None = None
+        base_range: int | None = None
+        try:
+            if not uia:
+                hr_init = int(
+                    self._ole32.CoInitializeEx(None, COINIT_APARTMENTTHREADED)
+                )
+                if hr_init >= 0:
+                    should_uninit = True
+                elif (hr_init & 0xFFFFFFFF) != RPC_E_CHANGED_MODE:
+                    return (None, None)
+
+                uia_ptr = ctypes.c_void_p()
+                hr_uia = int(
+                    self._ole32.CoCreateInstance(
+                        ctypes.byref(_CLSID_CUIAutomation),
+                        None,
+                        CLSCTX_INPROC_SERVER,
+                        ctypes.byref(_IID_IUIAutomation),
+                        ctypes.byref(uia_ptr),
+                    )
+                )
+                if hr_uia < 0 or not uia_ptr.value:
+                    return (None, None)
+                owned_uia = int(uia_ptr.value)
+                uia = owned_uia
+            hr = int(
+                self._com_call(
+                    uia,
+                    8,  # IUIAutomation::GetFocusedElement
+                    ctypes.c_long,
+                    [ctypes.POINTER(ctypes.c_void_p)],
+                    ctypes.byref(elem_ptr),
+                )
+            )
+            if hr < 0 or not elem_ptr.value:
+                return (None, None)
+
+            elem = int(elem_ptr.value)
+            tp2_pat = self._get_current_pattern(
+                elem, UIA_TEXT_PATTERN2_ID, _IID_IUIAutomationTextPattern2
+            )
+            if not tp2_pat:
+                return (None, None)
+
+            # Prefer the active selection range so before/after wrap the replaced span.
+            arr_ptr = ctypes.c_void_p()
+            hr_sel = int(
+                self._com_call(
+                    tp2_pat,
+                    5,  # IUIAutomationTextPattern::GetSelection
+                    ctypes.c_long,
+                    [ctypes.POINTER(ctypes.c_void_p)],
+                    ctypes.byref(arr_ptr),
+                )
+            )
+            if hr_sel >= 0 and arr_ptr.value:
+                try:
+                    arr = int(arr_ptr.value)
+                    length = ctypes.c_int(0)
+                    hr_len = int(
+                        self._com_call(
+                            arr,
+                            3,  # IUIAutomationTextRangeArray::get_Length
+                            ctypes.c_long,
+                            [ctypes.POINTER(ctypes.c_int)],
+                            ctypes.byref(length),
+                        )
+                    )
+                    if hr_len >= 0 and length.value > 0:
+                        sel_ptr = ctypes.c_void_p()
+                        hr_el = int(
+                            self._com_call(
+                                arr,
+                                4,  # IUIAutomationTextRangeArray::GetElement
+                                ctypes.c_long,
+                                [ctypes.c_int, ctypes.POINTER(ctypes.c_void_p)],
+                                0,
+                                ctypes.byref(sel_ptr),
+                            )
+                        )
+                        if hr_el >= 0 and sel_ptr.value:
+                            base_range = int(sel_ptr.value)
+                finally:
+                    self._com_release(int(arr_ptr.value))
+
+            if not base_range:
+                caret_active = wintypes.BOOL(0)
+                caret_ptr = ctypes.c_void_p()
+                hr_cr = int(
+                    self._com_call(
+                        tp2_pat,
+                        10,  # IUIAutomationTextPattern2::GetCaretRange
+                        ctypes.c_long,
+                        [
+                            ctypes.POINTER(wintypes.BOOL),
+                            ctypes.POINTER(ctypes.c_void_p),
+                        ],
+                        ctypes.byref(caret_active),
+                        ctypes.byref(caret_ptr),
+                    )
+                )
+                if hr_cr >= 0 and caret_active.value and caret_ptr.value:
+                    base_range = int(caret_ptr.value)
+                elif caret_ptr.value:
+                    self._com_release(int(caret_ptr.value))
+
+            if not base_range:
+                return (None, None)
+
+            before_text: str | None = None
+            after_text: str | None = None
+
+            # Clone and expand 2 characters backward from Start.
+            before_ptr = ctypes.c_void_p()
+            hr_cl = int(
+                self._com_call(
+                    base_range,
+                    3,  # IUIAutomationTextRange::Clone
+                    ctypes.c_long,
+                    [ctypes.POINTER(ctypes.c_void_p)],
+                    ctypes.byref(before_ptr),
+                )
+            )
+            if hr_cl >= 0 and before_ptr.value:
+                br = int(before_ptr.value)
+                try:
+                    hr_col = int(
+                        self._com_call(
+                            br,
+                            15,  # MoveEndpointByRange
+                            ctypes.c_long,
+                            [ctypes.c_int, ctypes.c_void_p, ctypes.c_int],
+                            UIA_ENDPOINT_END,
+                            base_range,
+                            UIA_ENDPOINT_START,
+                        )
+                    )
+                    moved = ctypes.c_int(0)
+                    hr_mv = int(
+                        self._com_call(
+                            br,
+                            14,  # MoveEndpointByUnit
+                            ctypes.c_long,
+                            [
+                                ctypes.c_int,
+                                ctypes.c_int,
+                                ctypes.c_int,
+                                ctypes.POINTER(ctypes.c_int),
+                            ],
+                            UIA_ENDPOINT_START,
+                            UIA_TEXT_UNIT_CHARACTER,
+                            -2,
+                            ctypes.byref(moved),
+                        )
+                    )
+                    if hr_col >= 0 and hr_mv >= 0:
+                        before_text = self._read_range_text(br, 2)
+                finally:
+                    self._com_release(br)
+
+            # Clone and expand 2 characters forward from End.
+            after_ptr = ctypes.c_void_p()
+            hr_cl2 = int(
+                self._com_call(
+                    base_range,
+                    3,  # IUIAutomationTextRange::Clone
+                    ctypes.c_long,
+                    [ctypes.POINTER(ctypes.c_void_p)],
+                    ctypes.byref(after_ptr),
+                )
+            )
+            if hr_cl2 >= 0 and after_ptr.value:
+                ar = int(after_ptr.value)
+                try:
+                    hr_col2 = int(
+                        self._com_call(
+                            ar,
+                            15,  # MoveEndpointByRange
+                            ctypes.c_long,
+                            [ctypes.c_int, ctypes.c_void_p, ctypes.c_int],
+                            UIA_ENDPOINT_START,
+                            base_range,
+                            UIA_ENDPOINT_END,
+                        )
+                    )
+                    moved2 = ctypes.c_int(0)
+                    hr_mv2 = int(
+                        self._com_call(
+                            ar,
+                            14,  # MoveEndpointByUnit
+                            ctypes.c_long,
+                            [
+                                ctypes.c_int,
+                                ctypes.c_int,
+                                ctypes.c_int,
+                                ctypes.POINTER(ctypes.c_int),
+                            ],
+                            UIA_ENDPOINT_END,
+                            UIA_TEXT_UNIT_CHARACTER,
+                            2,
+                            ctypes.byref(moved2),
+                        )
+                    )
+                    if hr_col2 >= 0 and hr_mv2 >= 0:
+                        after_text = self._read_range_text(ar, 2)
+                finally:
+                    self._com_release(ar)
+
+            return (before_text, after_text)
+        except Exception:
+            return (None, None)
+        finally:
+            self._com_release(base_range)
+            self._com_release(tp2_pat)
+            if elem_ptr.value:
+                self._com_release(int(elem_ptr.value))
+            self._com_release(owned_uia)
+            if should_uninit:
+                try:
+                    self._ole32.CoUninitialize()
+                except Exception:
+                    pass
+
     def is_input_active(self, exclude_hwnd: int | None = None) -> bool:
         """Return True if a text input field or active typing is detected."""
         fg_hwnd = self._user32.GetForegroundWindow()
@@ -814,14 +1084,23 @@ class TextTyper:
         target_hwnd: int | None = None,
         press_enter: bool = False,
     ) -> bool:
-        """Type text at the active cursor using Win32 SendInput."""
-        if not text:
+        """Type dictated text at the active cursor with smart keyboard spacing."""
+        if not text or not text.strip():
             if press_enter:
                 return self.send_enter(target_hwnd=target_hwnd)
             return False
 
         self._prepare_target_focus(target_hwnd)
-        events = self.build_input_events(text)
+        before, after = self._read_surrounding_text()
+        formatted = format_dictation_insert(
+            before, text, after, suppress_trailing_space=press_enter
+        )
+        if not formatted:
+            if press_enter:
+                return self.send_enter(target_hwnd=target_hwnd)
+            return False
+
+        events = self.build_input_events(formatted)
         if not events:
             return False
 

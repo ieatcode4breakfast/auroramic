@@ -96,6 +96,45 @@
 
 For vulnerability reporting details, see [SECURITY.md](SECURITY.md).
 
+## Android
+
+`android/` contains a native Kotlin port for Android 11+ (API 30). It is the same floating pill — a circular mic button with the blue Send tab, a 9-bar waveform with a `1:00` countdown and `X` cancel, indigo transcribing dots, a green success flash, and amber/red error toasts — drawn with `Canvas` in an accessibility overlay. Instead of Win32 `SendInput`, text is inserted through Android's accessibility APIs, so it lands at the cursor of whatever field is focused.
+
+The pill appears automatically while a text field has input focus (or the keyboard is open) and hides otherwise. It never takes focus away from the field you are typing in.
+
+### Build
+
+```bash
+cd android
+./gradlew assembleRelease
+```
+
+The release build is signed with the keystore described by `~/.android-keys/auroramic-keystore.properties`; point `AURORAMIC_KEYSTORE_PROPS` at a different properties file if needed. If no keystore properties file exists, the release falls back to the debug signing config. The signed APK is written to `app/build/outputs/apk/release/`.
+
+### Install
+
+1. Sideload the APK (`adb install -r AuroraMic-0.1.0.apk`), then open **AuroraMic**.
+2. Paste your Groq API key and tap **Save**.
+3. Grant the microphone permission (and notifications, so the recording notification is visible).
+4. Tap **Enable AuroraMic**, then turn on the accessibility service.
+5. Focus any text field — the pill appears above the keyboard.
+
+On Android 13+, if the accessibility toggle is greyed out: **App info → ⋮ → Allow restricted settings**, then try again.
+
+### Controls
+
+| Action | Behavior |
+| --- | --- |
+| **Tap the mic (idle)** | Starts recording (60-second countdown). |
+| **Tap the mic / pill (recording)** | Stops, transcribes via Groq Whisper, and inserts at the cursor. |
+| **Tap `X` (recording)** | Cancels and discards the clip without calling the API. |
+| **Tap the blue Send tab (idle)** | Presses Enter: taps the app's own Send button next to the field (chat apps), otherwise runs the keyboard action (search / go / done), or adds a new line in multi-line fields. |
+| **Tap the blue Send tab (recording)** | Stops, transcribes, inserts the text, then presses Enter. |
+| **Tap the blue Send tab (transcribing)** | Queues Enter to fire as soon as the transcript has been typed. |
+| **Drag (> 5 dp)** | Moves the pill; the position is remembered. |
+| **Long-press the mic** | Opens the AuroraMic setup screen. |
+| **Tap the error toast** | Dismisses it immediately. |
+
 ## Contributing
 
 Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
