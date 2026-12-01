@@ -29,6 +29,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -188,14 +193,24 @@ fun SetupScreen(refreshKey: Int) {
         }
     }
 
+    val scrollState = rememberScrollState()
+    var tryItFocused by remember { mutableStateOf(false) }
+    val imeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
+
+    LaunchedEffect(tryItFocused, imeBottomPx) {
+        if (tryItFocused && imeBottomPx > 0) {
+            scrollState.scrollTo(scrollState.maxValue)
+        }
+    }
+
     Surface(modifier = Modifier.fillMaxSize(), color = Bg) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
                 .imePadding()
+                .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp)
                 .padding(top = 24.dp, bottom = 36.dp),
         ) {
@@ -357,7 +372,8 @@ fun SetupScreen(refreshKey: Int) {
                     onValueChange = { testText = it },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 96.dp),
+                        .heightIn(min = 96.dp)
+                        .onFocusChanged { tryItFocused = it.isFocused },
                     placeholder = {
                         Text(
                             "Tap here, tap the floating mic, and start talking.",
