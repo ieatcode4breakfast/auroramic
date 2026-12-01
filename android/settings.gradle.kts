@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AuroraMic"
+rootProject.name = "AuroraWhisper"
 include(":app")

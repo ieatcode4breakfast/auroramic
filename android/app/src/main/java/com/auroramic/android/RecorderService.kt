@@ -78,7 +78,7 @@ class RecorderService : Service() {
         // Safety net: if the system tears us down mid-recording, release the mic
         // off the main thread (AudioRecord teardown can block briefly).
         if (captureStarted && AudioCapture.isRecording) {
-            Thread({ AudioCapture.cancel() }, "auroramic-service-stop").start()
+            Thread({ AudioCapture.cancel() }, "aurorawhisper-service-stop").start()
         }
         captureStarted = false
         super.onDestroy()
@@ -120,7 +120,7 @@ class RecorderService : Service() {
     }
 
     companion object {
-        private const val TAG = "AuroraMic"
+        private const val TAG = "AuroraWhisper"
         private const val CHANNEL_ID = "recording"
         private const val NOTIFICATION_ID = 1001
         private const val ACTION_START = "com.auroramic.android.action.START_RECORDING"

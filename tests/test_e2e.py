@@ -1,4 +1,4 @@
-"""End-to-end verification for AuroraMic UI states (recording, error toast, in-app API key entry), Send/Enter tab, sticky-glow fix, and main.py."""
+"""End-to-end verification for AuroraWhisper UI states (recording, error toast, in-app API key entry), Send/Enter tab, sticky-glow fix, and main.py."""
 
 from __future__ import annotations
 
@@ -110,11 +110,11 @@ def main_verify() -> None:
     assert config.SAMPLE_RATE == 16000
     assert config.CHANNELS == 1
     assert config.GROQ_MODEL == "whisper-large-v3-turbo"
-    assert main.LOG_PATH.name == "auroramic.log"
-    assert main.ICO_PATH.name == "auroramic.ico"
+    assert main.LOG_PATH.name == "aurorawhisper.log"
+    assert main.ICO_PATH.name == "aurorawhisper.ico"
     assert main.ICO_PATH.is_file(), f"Missing icon at {main.ICO_PATH}"
-    assert main.MUTEX_NAME == "Local\\AuroraMic_SingleInstance"
-    assert hasattr(main, "AuroraMicApp")
+    assert main.MUTEX_NAME == "Local\\AuroraWhisper_SingleInstance"
+    assert hasattr(main, "AuroraWhisperApp")
     print(
         f"config OK: api_key_present={bool(config.GROQ_API_KEY)} "
         f"rate={config.SAMPLE_RATE} ch={config.CHANNELS} model={config.GROQ_MODEL}"
@@ -170,9 +170,9 @@ def main_verify() -> None:
     else:
         print("transcriber OK: skipped live API call (no GROQ_API_KEY configured)")
 
-    print("5) Checking AuroraMicApp + 220x164 UI + Send/Enter + Sticky-Glow Fix...")
+    print("5) Checking AuroraWhisperApp + 220x164 UI + Send/Enter + Sticky-Glow Fix...")
     log_stream = io.StringIO()
-    test_logger = logging.getLogger("auroramic.verify")
+    test_logger = logging.getLogger("aurorawhisper.verify")
     test_logger.handlers.clear()
     test_logger.setLevel(logging.INFO)
     test_logger.propagate = False
@@ -180,11 +180,11 @@ def main_verify() -> None:
 
     tmp_state_ctx = tempfile.TemporaryDirectory()
     tmp_state_dir = Path(tmp_state_ctx.name)
-    tmp_state_path = tmp_state_dir / "AuroraMic" / "state.json"
+    tmp_state_path = tmp_state_dir / "AuroraWhisper" / "state.json"
     default_state_patch = patch("ui._default_state_path", return_value=tmp_state_path)
     default_state_patch.start()
 
-    app = main.AuroraMicApp(logger=test_logger)
+    app = main.AuroraWhisperApp(logger=test_logger)
     ui = app.create_ui()
     assert app.ui is ui
     assert ui.state_path == tmp_state_path
@@ -192,8 +192,8 @@ def main_verify() -> None:
     assert app._ui_hwnd == ui.hwnd and ui.hwnd > 0
     assert ctypes.windll.user32.IsWindow(ui.hwnd)
     assert app._tracker_after_id is not None
-    assert ui.root.title() == "AuroraMic"
-    assert QUIT_LABEL == "Quit AuroraMic"
+    assert ui.root.title() == "AuroraWhisper"
+    assert QUIT_LABEL == "Quit AuroraWhisper"
     assert not hasattr(ui, "_menu")
     assert ui._quit_popup is not None and ui._quit_open is False
     assert ui._quit_popup.visible is False
@@ -336,7 +336,7 @@ def main_verify() -> None:
         except BaseException as exc:
             fail_out(exc)
 
-    # Phase 5A: Test real typer.is_input_active -> AuroraMicApp._track_foreground_tick -> ui.set_input_active
+    # Phase 5A: Test real typer.is_input_active -> AuroraWhisperApp._track_foreground_tick -> ui.set_input_active
     def step_test_sticky_glow_and_passive_ibeam():
         fake_fg = 0x55551
         fake_ibeam_handle = 0x9999
@@ -838,7 +838,7 @@ def main_verify() -> None:
         except BaseException as exc:
             fail_out(exc)
 
-    # Phase 5J: Custom dark-glass 2-row right-click menu ("Quit AuroraMic" + "Enter/Update Groq API key")
+    # Phase 5J: Custom dark-glass 2-row right-click menu ("Quit AuroraWhisper" + "Enter/Update Groq API key")
     def step_case_quit_popup():
         key_state: dict[int, int] = {}
         cur_pos = [500, 500]
@@ -972,7 +972,7 @@ def main_verify() -> None:
                             ui._on_release(make_mouse_event(API_KEY_CANCEL_CX, API_KEY_INPUT_ROW_CY))
                             assert ui._state == "idle" and ui.is_api_key_open() is False
 
-                            # 4) Re-open and click Row 0 ("Quit AuroraMic") -> cleanly quits
+                            # 4) Re-open and click Row 0 ("Quit AuroraWhisper") -> cleanly quits
                             ui._on_right_click(make_mouse_event(TOP_CENTER_X, TOP_CENTER_Y, 500, 500))
                             assert ui._quit_open is True and popup.visible is True
                             ql, qt, qr, qb = popup.quit_item_rect_screen()
@@ -1262,8 +1262,8 @@ def test_error_state_survives_past_1200ms() -> None:
 
 
 def test_app_error_toast_wiring() -> None:
-    """Verify AuroraMicApp passes concise user_message strings on mic and transcription errors."""
-    test_logger = logging.getLogger("auroramic.test_errors")
+    """Verify AuroraWhisperApp passes concise user_message strings on mic and transcription errors."""
+    test_logger = logging.getLogger("aurorawhisper.test_errors")
     test_logger.handlers.clear()
     test_logger.addHandler(logging.NullHandler())
 
@@ -1276,7 +1276,7 @@ def test_app_error_toast_wiring() -> None:
         def set_state(self, state: str, message: str = "") -> None:
             calls.append((state, message))
 
-    app = main.AuroraMicApp(logger=test_logger)
+    app = main.AuroraWhisperApp(logger=test_logger)
     app.ui = DummyUI()  # type: ignore[assignment]
 
     with patch.object(app.recorder, "start", side_effect=RuntimeError("no mic")):
@@ -1367,8 +1367,8 @@ def test_api_key_container_render_and_env_preservation() -> None:
             ui.stop()
 
 
-def test_auroramic_e2e() -> None:
-    """Pytest entry point executing full AuroraMic end-to-end verification."""
+def test_aurorawhisper_e2e() -> None:
+    """Pytest entry point executing full AuroraWhisper end-to-end verification."""
     main_verify()
 
 

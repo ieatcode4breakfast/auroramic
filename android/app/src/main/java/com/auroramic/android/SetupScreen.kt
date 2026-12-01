@@ -101,7 +101,7 @@ private val FieldBg = Color(0xFF101218)
 private const val GROQ_SIGNUP_URL = "https://console.groq.com/keys"
 
 @Composable
-fun AuroraMicTheme(content: @Composable () -> Unit) {
+fun AuroraWhisperTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = AccentBlue,
@@ -403,7 +403,7 @@ private fun Header(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
-            painter = painterResource(R.drawable.auroramic_logo),
+            painter = painterResource(R.drawable.aurorawhisper_logo),
             contentDescription = null,
             modifier = Modifier
                 .size(56.dp)
@@ -415,7 +415,7 @@ private fun Header(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                "AuroraMic",
+                "AuroraWhisper",
                 color = TextPrimary,
                 fontSize = 23.sp,
                 lineHeight = 25.sp,

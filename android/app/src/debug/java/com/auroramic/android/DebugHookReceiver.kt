@@ -20,7 +20,7 @@ class DebugHookReceiver : BroadcastReceiver() {
                 "com.auroramic.android.DEBUG_ENTER" -> DictationController.debugEnter()
                 else -> "unknown action"
             }
-            Log.i("AuroraMicDebug", "$action -> $result")
+            Log.i("AuroraWhisperDebug", "$action -> $result")
             pending.resultData = result
             pending.finish()
         }

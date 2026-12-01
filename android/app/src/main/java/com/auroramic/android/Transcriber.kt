@@ -131,7 +131,7 @@ class Transcriber {
     }
 
     private companion object {
-        const val TAG = "AuroraMic"
+        const val TAG = "AuroraWhisper"
         const val API_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
         const val MODELS_URL = "https://api.groq.com/openai/v1/models"
         const val MODEL = "whisper-large-v3-turbo"

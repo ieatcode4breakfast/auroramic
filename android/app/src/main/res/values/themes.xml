@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.AuroraMic" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/auroramic_background</item>
-        <item name="android:statusBarColor">@color/auroramic_background</item>
-        <item name="android:navigationBarColor">@color/auroramic_background</item>
+    <style name="Theme.AuroraWhisper" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/aurorawhisper_background</item>
+        <item name="android:statusBarColor">@color/aurorawhisper_background</item>
+        <item name="android:navigationBarColor">@color/aurorawhisper_background</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:colorAccent">#38A8FF</item>
     </style>

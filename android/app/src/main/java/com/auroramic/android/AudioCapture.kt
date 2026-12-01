@@ -86,7 +86,7 @@ object AudioCapture {
 
             record = recorder
             recording = true
-            val thread = Thread({ captureLoop(recorder) }, "auroramic-capture").apply {
+            val thread = Thread({ captureLoop(recorder) }, "aurorawhisper-capture").apply {
                 isDaemon = true
             }
             worker = thread

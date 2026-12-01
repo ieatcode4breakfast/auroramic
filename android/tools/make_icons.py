@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Android launcher icons from the desktop auroramic.ico.
+"""Build Android launcher icons from the desktop aurorawhisper.ico.
 
 Writes legacy mipmap PNGs plus adaptive-icon foreground layers at every
 density. Run from anywhere, e.g.:  python3 -I android/tools/make_icons.py
@@ -20,7 +20,7 @@ except ImportError:  # python3 -I drops the user site-packages directory
 ANDROID_DIR = Path(__file__).resolve().parent.parent
 REPO_DIR = ANDROID_DIR.parent
 RES_DIR = ANDROID_DIR / "app" / "src" / "main" / "res"
-SOURCE_ICO = REPO_DIR / "auroramic.ico"
+SOURCE_ICO = REPO_DIR / "aurorawhisper.ico"
 
 DENSITY_FACTORS = {
     "mdpi": 1.0,
@@ -90,8 +90,8 @@ def main() -> None:
     # mipmap XML above (doing so crashes the setup screen on launch).
     logo_dir = RES_DIR / "drawable-nodpi"
     logo_dir.mkdir(parents=True, exist_ok=True)
-    master.resize((192, 192), Image.Resampling.LANCZOS).save(logo_dir / "auroramic_logo.png")
-    print(f"setup-screen logo: {logo_dir / 'auroramic_logo.png'}")
+    master.resize((192, 192), Image.Resampling.LANCZOS).save(logo_dir / "aurorawhisper_logo.png")
+    print(f"setup-screen logo: {logo_dir / 'aurorawhisper_logo.png'}")
 
 
 if __name__ == "__main__":

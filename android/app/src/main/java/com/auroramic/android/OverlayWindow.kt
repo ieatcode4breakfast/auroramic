@@ -330,7 +330,7 @@ class OverlayWindow(private val service: AccessibilityService) :
     }
 
     private companion object {
-        const val TAG = "AuroraMic"
+        const val TAG = "AuroraWhisper"
         const val DEBOUNCE_MS = 150L
     }
 }

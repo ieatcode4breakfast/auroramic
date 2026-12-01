@@ -42,7 +42,7 @@ object DictationController {
         fun render(state: State, message: String)
     }
 
-    private const val TAG = "AuroraMic"
+    private const val TAG = "AuroraWhisper"
     private const val NO_KEY_MESSAGE = "No API key — open app"
     private const val SUCCESS_MS = PillSpec.SUCCESS_DURATION_MS
     private const val ERROR_MS = PillSpec.ERROR_DURATION_MS
@@ -80,7 +80,7 @@ object DictationController {
         pendingEnterOnFinish = false
         if (AudioCapture.isRecording) {
             // Never block the main thread on the AudioRecord teardown.
-            Thread({ AudioCapture.cancel() }, "auroramic-detach").start()
+            Thread({ AudioCapture.cancel() }, "aurorawhisper-detach").start()
         }
         appContext?.let { RecorderService.stop(it) }
         target?.endSession()
@@ -134,7 +134,7 @@ object DictationController {
         if (state == State.ERROR) updateState(State.IDLE)
     }
 
-    /** Cancels any in-flight recording, transcription, or toast when AuroraMic is toggled off. */
+    /** Cancels any in-flight recording, transcription, or toast when AuroraWhisper is toggled off. */
     fun pauseAll() {
         val context = appContext
         generation++

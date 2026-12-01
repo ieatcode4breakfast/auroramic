@@ -1,4 +1,4 @@
-"""Generate multi-resolution Windows application icon `auroramic.ico` for AuroraMic."""
+"""Generate multi-resolution Windows application icon `aurorawhisper.ico` for AuroraWhisper."""
 
 from __future__ import annotations
 
@@ -132,7 +132,7 @@ def _sdf_triangle(
 
 
 def render_icon_master(size: int = MASTER_SIZE) -> Image.Image:
-    """Render the high-res AuroraMic RGBA master image using analytical SDFs."""
+    """Render the high-res AuroraWhisper RGBA master image using analytical SDFs."""
     px = np.arange(size, dtype=np.float32)[None, :] + 0.5
     py = np.arange(size, dtype=np.float32)[:, None] + 0.5
     cx = size * 0.5
@@ -250,9 +250,9 @@ def render_icon_master(size: int = MASTER_SIZE) -> Image.Image:
 
 
 def generate_icon(output_path: Path | None = None) -> Path:
-    """Render and write multi-resolution `auroramic.ico` next to `main.py`."""
+    """Render and write multi-resolution `aurorawhisper.ico` next to `main.py`."""
     repo_root = Path(__file__).resolve().parent.parent
-    target = output_path if output_path is not None else (repo_root / "auroramic.ico")
+    target = output_path if output_path is not None else (repo_root / "aurorawhisper.ico")
     target.parent.mkdir(parents=True, exist_ok=True)
     master = render_icon_master()
     master.save(target, format="ICO", sizes=ICON_SIZES)

@@ -6,12 +6,12 @@ using System.Reflection;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("AuroraMic")]
-[assembly: AssemblyDescription("Floating AuroraMic voice-to-cursor launcher")]
-[assembly: AssemblyProduct("AuroraMic")]
+[assembly: AssemblyTitle("AuroraWhisper")]
+[assembly: AssemblyDescription("Floating AuroraWhisper voice-to-cursor launcher")]
+[assembly: AssemblyProduct("AuroraWhisper")]
 [assembly: AssemblyVersion("1.0.0.0")]
 
-namespace AuroraMicLauncher
+namespace AuroraWhisperLauncher
 {
     internal static class Program
     {
@@ -39,7 +39,7 @@ namespace AuroraMicLauncher
             {
                 MessageBox.Show(
                     "Could not find main.py in or above:\n" + AppDomain.CurrentDomain.BaseDirectory,
-                    "AuroraMic Launcher Error",
+                    "AuroraWhisper Launcher Error",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error
                 );
@@ -52,7 +52,7 @@ namespace AuroraMicLauncher
             {
                 MessageBox.Show(
                     "Could not locate pythonw.exe or pyw.exe. Please install Python 3.10+ or create a local .venv.",
-                    "AuroraMic Launcher Error",
+                    "AuroraWhisper Launcher Error",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error
                 );
@@ -75,8 +75,8 @@ namespace AuroraMicLauncher
                     if (process == null)
                     {
                         MessageBox.Show(
-                            "Failed to start Python runtime for AuroraMic.",
-                            "AuroraMic Launcher Error",
+                            "Failed to start Python runtime for AuroraWhisper.",
+                            "AuroraWhisper Launcher Error",
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Error
                         );
@@ -89,8 +89,8 @@ namespace AuroraMicLauncher
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    "Failed to launch AuroraMic:\n" + ex.Message,
-                    "AuroraMic Launcher Error",
+                    "Failed to launch AuroraWhisper:\n" + ex.Message,
+                    "AuroraWhisper Launcher Error",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error
                 );
@@ -191,7 +191,7 @@ namespace AuroraMicLauncher
 
             foreach (PythonCandidate candidate in candidates)
             {
-                if (HasAuroraMicDependencies(candidate))
+                if (HasAuroraWhisperDependencies(candidate))
                 {
                     return candidate;
                 }
@@ -235,7 +235,7 @@ namespace AuroraMicLauncher
             }
         }
 
-        private static bool HasAuroraMicDependencies(PythonCandidate candidate)
+        private static bool HasAuroraWhisperDependencies(PythonCandidate candidate)
         {
             try
             {

@@ -378,7 +378,7 @@ class AuroraAccessibilityService : AccessibilityService(), DictationController.T
     private fun pasteInto(node: AccessibilityNodeInfo, text: String): Boolean {
         return try {
             val clipboard = getSystemService(ClipboardManager::class.java) ?: return false
-            clipboard.setPrimaryClip(ClipData.newPlainText("AuroraMic", text))
+            clipboard.setPrimaryClip(ClipData.newPlainText("AuroraWhisper", text))
             node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
         } catch (t: Throwable) {
             false
@@ -414,7 +414,7 @@ class AuroraAccessibilityService : AccessibilityService(), DictationController.T
     }
 
     private companion object {
-        const val TAG = "AuroraMic"
+        const val TAG = "AuroraWhisper"
         const val EVALUATE_DEBOUNCE_MS = 150L
         const val VERIFY_ATTEMPTS = 6
         const val VERIFY_INTERVAL_MS = 50L

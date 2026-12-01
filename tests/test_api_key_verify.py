@@ -61,7 +61,7 @@ def _install_missing_stubs() -> None:
 _install_missing_stubs()
 
 import main
-from main import AuroraMicApp, _sanitize_error
+from main import AuroraWhisperApp, _sanitize_error
 from transcriber import GroqTranscriber, TranscriptionError
 
 
@@ -119,7 +119,7 @@ class ApiKeyVerifyTest(unittest.TestCase):
                 )
             ),
         )
-        app = AuroraMicApp(
+        app = AuroraWhisperApp(
             recorder=MagicMock(),
             transcriber=fake_transcriber,
             typer=MagicMock(),
@@ -144,7 +144,7 @@ class ApiKeyVerifyTest(unittest.TestCase):
             api_key="",
             verify_api_key=MagicMock(side_effect=RuntimeError("boom gsk_secret_xyz")),
         )
-        app = AuroraMicApp(
+        app = AuroraWhisperApp(
             recorder=MagicMock(),
             transcriber=fake_transcriber,
             typer=MagicMock(),

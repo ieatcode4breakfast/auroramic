@@ -2,9 +2,9 @@ $ErrorActionPreference = "Stop"
 
 $RepoRoot = $PSScriptRoot
 $GenerateIconScript = Join-Path $RepoRoot "scripts\generate_icon.py"
-$IconPath = Join-Path $RepoRoot "auroramic.ico"
+$IconPath = Join-Path $RepoRoot "aurorawhisper.ico"
 $LauncherSource = Join-Path $RepoRoot "launcher.cs"
-$OutputExe = Join-Path $RepoRoot "AuroraMic.exe"
+$OutputExe = Join-Path $RepoRoot "AuroraWhisper.exe"
 
 function Get-PythonVersionKey {
     param([string]$FolderName)
@@ -118,17 +118,17 @@ if ($LASTEXITCODE -ne 0) {
     throw ("Icon generation failed with exit code " + $LASTEXITCODE)
 }
 if (-not (Test-Path $IconPath)) {
-    throw "Icon generation succeeded but auroramic.ico was not created."
+    throw "Icon generation succeeded but aurorawhisper.ico was not created."
 }
 
 $csc = Resolve-CscCompiler
-Write-Host ("Compiling AuroraMic.exe via " + $csc + "...")
+Write-Host ("Compiling AuroraWhisper.exe via " + $csc + "...")
 & $csc /nologo /target:winexe /optimize+ /platform:anycpu "/win32icon:$IconPath" "/out:$OutputExe" "$LauncherSource"
 if ($LASTEXITCODE -ne 0) {
     throw ("csc.exe compilation failed with exit code " + $LASTEXITCODE)
 }
 if (-not (Test-Path $OutputExe)) {
-    throw "Compilation succeeded but AuroraMic.exe was not found."
+    throw "Compilation succeeded but AuroraWhisper.exe was not found."
 }
 
 $exeInfo = Get-Item $OutputExe

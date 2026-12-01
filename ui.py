@@ -1,6 +1,6 @@
-"""Floating Wispr Flow-style microphone pill UI for AuroraMic using Win32 per-pixel alpha.
+"""Floating Wispr Flow-style microphone pill UI for AuroraWhisper using Win32 per-pixel alpha.
 
-The right-click menu ("Quit AuroraMic" and "Enter/Update Groq API key") is a custom dark-glass
+The right-click menu ("Quit AuroraWhisper" and "Enter/Update Groq API key") is a custom dark-glass
 layered popup (not a native Windows menu) that dismisses on any outside click, Escape, or
 foreground-window change. The bottom pill morphs between the live waveform bar, inline error
 toasts, and the in-place Groq API key input container.
@@ -117,8 +117,8 @@ SEND_ICON_HOVER_RGB = (56, 168, 255)
 SEND_ICON_FLASH_RGB = (155, 220, 255)
 WHITE_RGB = (255, 255, 255)
 
-# Custom dark-glass right-click popup ("Quit AuroraMic" + Groq API key option).
-QUIT_LABEL = "Quit AuroraMic"
+# Custom dark-glass right-click popup ("Quit AuroraWhisper" + Groq API key option).
+QUIT_LABEL = "Quit AuroraWhisper"
 API_KEY_ENTER_LABEL = "Enter Groq API key"
 API_KEY_UPDATE_LABEL = "Update Groq API key"
 QUIT_WIN_W = 198
@@ -411,7 +411,7 @@ def _load_label_font(size_px: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFo
 
 
 class _QuitPopup:
-    """Non-activating, per-pixel-alpha dark-glass right-click menu ('Quit AuroraMic' & Groq API key)."""
+    """Non-activating, per-pixel-alpha dark-glass right-click menu ('Quit AuroraWhisper' & Groq API key)."""
 
     def __init__(self, owner: FloatingMicUI) -> None:
         self._owner = owner
@@ -708,7 +708,7 @@ class _QuitPopup:
         rgb_pm, a = _composite_premul(rgb_pm, a, border, _sdf_cov(d))
         rgb_pm, a = _composite_premul(rgb_pm, a, fill, _sdf_cov(d + 1.25) * 0.97)
 
-        # Row geometry (Row 0: Quit AuroraMic, Row 1: Enter/Update Groq API key).
+        # Row geometry (Row 0: Quit AuroraWhisper, Row 1: Enter/Update Groq API key).
         row_hw = (QUIT_PILL_W * 0.5 - QUIT_ROW_INSET_X) * scale
         row_hh = QUIT_ROW_H * 0.5 * scale
         row_rad = QUIT_ROW_RADIUS * scale
@@ -741,7 +741,7 @@ class _QuitPopup:
         icx = card_left + 21.0 * scale
         text_x0 = int(round(card_left + 34.0 * scale - 2.0))
 
-        # Row 0 icon (power glyph) & label ("Quit AuroraMic").
+        # Row 0 icon (power glyph) & label ("Quit AuroraWhisper").
         icy0 = row0_cy + 0.5 * scale
         ring_r = 5.6 * scale
         half_w = 0.9 * scale
@@ -814,10 +814,10 @@ class _QuitPopup:
 
 
 def _default_state_path() -> Path:
-    """Return the default persistent UI state file path under %LOCALAPPDATA%/AuroraMic."""
+    """Return the default persistent UI state file path under %LOCALAPPDATA%/AuroraWhisper."""
     local_app_data = os.getenv("LOCALAPPDATA")
     base = Path(local_app_data) if local_app_data else (Path.home() / "AppData" / "Local")
-    return base / "AuroraMic" / "state.json"
+    return base / "AuroraWhisper" / "state.json"
 
 
 class FloatingMicUI:
@@ -929,7 +929,7 @@ class FloatingMicUI:
         self._last_ulw_error = 0
 
         self.root = tk.Tk()
-        self.root.title("AuroraMic")
+        self.root.title("AuroraWhisper")
         self.root.overrideredirect(True)
         self.root.attributes("-topmost", True)
         self.root.configure(cursor="hand2")

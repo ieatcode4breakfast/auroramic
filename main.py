@@ -1,4 +1,4 @@
-"""Entry point and orchestration for the AuroraMic floating voice app."""
+"""Entry point and orchestration for the AuroraWhisper floating voice app."""
 
 from __future__ import annotations
 
@@ -20,9 +20,9 @@ from transcriber import GroqTranscriber
 from typer import TextTyper
 from ui import FloatingMicUI
 
-LOG_PATH = Path(__file__).with_name("auroramic.log")
-ICO_PATH = Path(__file__).with_name("auroramic.ico")
-MUTEX_NAME = "Local\\AuroraMic_SingleInstance"
+LOG_PATH = Path(__file__).with_name("aurorawhisper.log")
+ICO_PATH = Path(__file__).with_name("aurorawhisper.ico")
+MUTEX_NAME = "Local\\AuroraWhisper_SingleInstance"
 ERROR_ALREADY_EXISTS = 183
 
 _INSTANCE_MUTEX_HANDLE: int | None = None
@@ -30,8 +30,8 @@ _KERNEL32_MUTEX: ctypes.WinDLL | None = None
 
 
 def setup_logging() -> logging.Logger:
-    """Configure file (and console stderr if attached) logging to auroramic.log."""
-    logger = logging.getLogger("auroramic")
+    """Configure file (and console stderr if attached) logging to aurorawhisper.log."""
+    logger = logging.getLogger("aurorawhisper")
     logger.setLevel(logging.INFO)
     if not logger.handlers:
         formatter = logging.Formatter(
@@ -71,7 +71,7 @@ def _sanitize_error(exc: BaseException, extra_secret: str = "") -> str:
     return msg
 
 
-class AuroraMicApp:
+class AuroraWhisperApp:
     """Coordinates FloatingMicUI, AudioRecorder, GroqTranscriber, and TextTyper."""
 
     def __init__(
@@ -201,7 +201,7 @@ class AuroraMicApp:
             target=self._transcribe_and_type,
             args=(target_hwnd,),
             daemon=True,
-            name="auroramic-transcribe",
+            name="aurorawhisper-transcribe",
         )
         worker.start()
 
@@ -272,7 +272,7 @@ class AuroraMicApp:
             target=self._cancel_recording,
             args=(generation,),
             daemon=True,
-            name="auroramic-cancel",
+            name="aurorawhisper-cancel",
         )
         worker.start()
 
@@ -318,7 +318,7 @@ class AuroraMicApp:
                 target=self._transcribe_and_type,
                 args=(target_hwnd,),
                 daemon=True,
-                name="auroramic-transcribe",
+                name="aurorawhisper-transcribe",
             )
             worker.start()
             return
@@ -335,7 +335,7 @@ class AuroraMicApp:
             target=self._send_enter_worker,
             args=(target_hwnd,),
             daemon=True,
-            name="auroramic-send-enter",
+            name="aurorawhisper-send-enter",
         )
         worker.start()
 
@@ -365,7 +365,7 @@ class AuroraMicApp:
             target=self._verify_and_save_api_key,
             args=(raw_key,),
             daemon=True,
-            name="auroramic-verify-key",
+            name="aurorawhisper-verify-key",
         )
         worker.start()
 
@@ -407,7 +407,7 @@ class AuroraMicApp:
             self.logger.debug(
                 "Cleanup stop recording failed: %s", _sanitize_error(exc)
             )
-        self.logger.info("AuroraMic exiting cleanly")
+        self.logger.info("AuroraWhisper exiting cleanly")
 
     def create_ui(self) -> FloatingMicUI:
         """Instantiate FloatingMicUI and ensure the foreground tracker starts."""
@@ -502,7 +502,7 @@ def main() -> None:
     """Application entry point."""
     logger = setup_logging()
     if not acquire_single_instance_mutex():
-        logger.info("AuroraMic is already running; exiting duplicate instance.")
+        logger.info("AuroraWhisper is already running; exiting duplicate instance.")
         return
 
     try:
@@ -512,7 +512,7 @@ def main() -> None:
                 Path(__file__).with_name(".env"),
             )
         enable_dpi_awareness()
-        app = AuroraMicApp(logger=logger)
+        app = AuroraWhisperApp(logger=logger)
         app.run()
     finally:
         release_single_instance_mutex()
