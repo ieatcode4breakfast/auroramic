@@ -26,6 +26,9 @@ class OverlayWindow(private val service: AccessibilityService) :
     private var view: OverlayView? = null
     private var params: WindowManager.LayoutParams? = null
     private var added = false
+    private var barView: OverlayView? = null
+    private var barParams: WindowManager.LayoutParams? = null
+    private var barAdded = false
     private var inputActive = false
     private var state = DictationController.State.IDLE
     private var message = ""
@@ -47,6 +50,7 @@ class OverlayWindow(private val service: AccessibilityService) :
         this.state = state
         this.message = message
         view?.render(state, message)
+        barView?.render(state, message)
         if (state == DictationController.State.IDLE) {
             refreshVisibility()
         } else {
@@ -56,6 +60,9 @@ class OverlayWindow(private val service: AccessibilityService) :
             showNow()
         }
     }
+
+    private fun wantsBar(): Boolean = state == DictationController.State.RECORDING ||
+        (state == DictationController.State.ERROR && message.isNotBlank())
 
     fun setInputActive(active: Boolean) {
         if (inputActive == active) return
@@ -79,40 +86,95 @@ class OverlayWindow(private val service: AccessibilityService) :
 
     private fun showNow() {
         if (!(inputActive || state != DictationController.State.IDLE)) return
-        val current = view ?: OverlayView(service, this).also { view = it }
+        val current = view ?: OverlayView(service, this, OverlayView.Mode.TOP).also { view = it }
         current.setInputActive(inputActive)
         current.render(state, message)
 
-        if (added) {
+        if (!added) {
+            val layoutParams = createLayoutParams(
+                current,
+                (frameX * density + current.contentLeftPx).roundToInt(),
+                (frameY * density + current.contentTopPx).roundToInt(),
+            )
+            params = layoutParams
+            try {
+                windowManager.addView(current, layoutParams)
+                added = true
+            } catch (t: Throwable) {
+                Log.w(TAG, "Overlay add failed: ${t.javaClass.simpleName}")
+                return
+            }
+            current.post { applyPosition() }
+        } else {
+            applyPosition()
+        }
+
+        if (wantsBar()) {
+            showBarNow()
+        }
+    }
+
+    private fun showBarNow() {
+        val current = view ?: return
+        if (!added) return
+        val bar = barView ?: OverlayView(service, this, OverlayView.Mode.BAR).also { barView = it }
+        bar.setInputActive(inputActive)
+        bar.render(state, message)
+
+        if (barAdded) {
             applyPosition()
             return
         }
-        val layoutParams = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = (frameX * density + current.contentLeftPx).roundToInt()
-            y = (frameY * density + current.contentTopPx).roundToInt()
-        }
-        params = layoutParams
+        val baseX = params?.let { (it.x - current.contentLeftPx) / density } ?: frameX
+        val baseY = params?.let { (it.y - current.contentTopPx) / density } ?: frameY
+        val layoutParams = createLayoutParams(
+            bar,
+            (baseX * density + bar.contentLeftPx).roundToInt(),
+            (baseY * density + bar.contentTopPx).roundToInt(),
+        )
+        barParams = layoutParams
         try {
-            windowManager.addView(current, layoutParams)
-            added = true
+            windowManager.addView(bar, layoutParams)
+            barAdded = true
         } catch (t: Throwable) {
-            Log.w(TAG, "Overlay add failed: ${t.javaClass.simpleName}")
+            Log.w(TAG, "Overlay bar add failed: ${t.javaClass.simpleName}")
             return
         }
-        current.post { applyPosition() }
+        bar.post { applyPosition() }
+    }
+
+    private fun createLayoutParams(
+        target: OverlayView,
+        xPx: Int,
+        yPx: Int,
+    ): WindowManager.LayoutParams = WindowManager.LayoutParams(
+        target.contentWidthPx().roundToInt().coerceAtLeast(1),
+        target.contentHeightPx().roundToInt().coerceAtLeast(1),
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+        PixelFormat.TRANSLUCENT,
+    ).apply {
+        gravity = Gravity.TOP or Gravity.START
+        x = xPx
+        y = yPx
+    }
+
+    private fun hideBarNow() {
+        val bar = barView ?: return
+        if (!barAdded) return
+        try {
+            windowManager.removeView(bar)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Overlay bar remove failed: ${t.javaClass.simpleName}")
+        }
+        barAdded = false
     }
 
     private fun hideNow() {
         if (inputActive || state != DictationController.State.IDLE) return
+        hideBarNow()
         val current = view ?: return
         if (!added) return
         try {
@@ -125,6 +187,9 @@ class OverlayWindow(private val service: AccessibilityService) :
 
     fun destroy() {
         handler.removeCallbacksAndMessages(null)
+        hideBarNow()
+        barView = null
+        barParams = null
         val current = view
         if (current != null && added) {
             try {
@@ -144,28 +209,57 @@ class OverlayWindow(private val service: AccessibilityService) :
         if (!added) return
 
         val bounds = windowManager.currentWindowMetrics.bounds
-        val width = if (current.measuredWidth > 0) {
-            current.measuredWidth
-        } else {
-            current.contentWidthPx().roundToInt()
-        }
-        val height = if (current.measuredHeight > 0) {
-            current.measuredHeight
-        } else {
-            current.contentHeightPx().roundToInt()
-        }
+        val width = current.contentWidthPx().roundToInt().coerceAtLeast(1)
+        val height = current.contentHeightPx().roundToInt().coerceAtLeast(1)
         val maxX = (bounds.width() - width).coerceAtLeast(0)
         val maxY = (bounds.height() - height).coerceAtLeast(0)
         val x = (frameX * density + current.contentLeftPx).roundToInt().coerceIn(0, maxX)
         val y = (frameY * density + current.contentTopPx).roundToInt().coerceIn(0, maxY)
 
-        if (layoutParams.x != x || layoutParams.y != y) {
+        if (
+            layoutParams.x != x ||
+            layoutParams.y != y ||
+            layoutParams.width != width ||
+            layoutParams.height != height
+        ) {
             layoutParams.x = x
             layoutParams.y = y
+            layoutParams.width = width
+            layoutParams.height = height
             try {
                 windowManager.updateViewLayout(current, layoutParams)
             } catch (t: Throwable) {
                 Log.w(TAG, "Overlay move failed: ${t.javaClass.simpleName}")
+            }
+        }
+
+        val bar = barView
+        val barLayout = barParams
+        if (bar != null && barLayout != null && barAdded) {
+            val clampedFrameX = (x - current.contentLeftPx) / density
+            val clampedFrameY = (y - current.contentTopPx) / density
+            val barWidth = bar.contentWidthPx().roundToInt().coerceAtLeast(1)
+            val barHeight = bar.contentHeightPx().roundToInt().coerceAtLeast(1)
+            val maxBarX = (bounds.width() - barWidth).coerceAtLeast(0)
+            val maxBarY = (bounds.height() - barHeight).coerceAtLeast(0)
+            val barX = (clampedFrameX * density + bar.contentLeftPx).roundToInt().coerceIn(0, maxBarX)
+            val barY = (clampedFrameY * density + bar.contentTopPx).roundToInt().coerceIn(0, maxBarY)
+
+            if (
+                barLayout.x != barX ||
+                barLayout.y != barY ||
+                barLayout.width != barWidth ||
+                barLayout.height != barHeight
+            ) {
+                barLayout.x = barX
+                barLayout.y = barY
+                barLayout.width = barWidth
+                barLayout.height = barHeight
+                try {
+                    windowManager.updateViewLayout(bar, barLayout)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Overlay bar move failed: ${t.javaClass.simpleName}")
+                }
             }
         }
     }
@@ -229,8 +323,10 @@ class OverlayWindow(private val service: AccessibilityService) :
     }
 
     override fun onContentSizeChanged() {
-        // Re-anchor after the layout pass instead of inside it.
-        view?.post { applyPosition() }
+        if (barAdded && barView?.isExpanded != true && !wantsBar()) {
+            hideBarNow()
+        }
+        applyPosition()
     }
 
     private companion object {

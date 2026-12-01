@@ -60,12 +60,14 @@ def enable_dpi_awareness() -> None:
             pass
 
 
-def _sanitize_error(exc: BaseException) -> str:
+def _sanitize_error(exc: BaseException, extra_secret: str = "") -> str:
     """Format an exception message without ever leaking the API key."""
     msg = f"{type(exc).__name__}: {exc}"
     key = getattr(config, "GROQ_API_KEY", "")
     if key:
         msg = msg.replace(key, "[REDACTED]")
+    if extra_secret:
+        msg = msg.replace(extra_secret, "[REDACTED]")
     return msg
 
 
@@ -350,10 +352,39 @@ class AuroraMicApp:
         return bool(transcriber_key or config_key)
 
     def on_save_api_key(self, raw_key: str) -> None:
-        """Persist the Groq API key to .env and hot-reload runtime config and transcriber."""
-        saved = config.save_groq_api_key(raw_key)
-        self.transcriber.api_key = saved
-        self.logger.info("Groq API key updated")
+        """Verify the Groq API key against Groq before persisting to .env and hot-reloading."""
+        if self.ui is None:
+            cleaned = self.transcriber.verify_api_key(raw_key)
+            saved = config.save_groq_api_key(cleaned)
+            self.transcriber.api_key = saved
+            self.logger.info("Groq API key verified and updated")
+            return
+
+        self._safe_set_state("transcribing")
+        worker = threading.Thread(
+            target=self._verify_and_save_api_key,
+            args=(raw_key,),
+            daemon=True,
+            name="auroramic-verify-key",
+        )
+        worker.start()
+
+    def _verify_and_save_api_key(self, raw_key: str) -> None:
+        try:
+            cleaned = self.transcriber.verify_api_key(raw_key)
+            saved = config.save_groq_api_key(cleaned)
+            self.transcriber.api_key = saved
+            self.logger.info("Groq API key verified and updated")
+            self._safe_set_state("success")
+        except Exception as exc:
+            sanitized = _sanitize_error(exc, extra_secret=raw_key)
+            cleaned_candidate = raw_key.strip().strip('"').strip("'").strip()
+            if cleaned_candidate and cleaned_candidate != raw_key:
+                sanitized = sanitized.replace(cleaned_candidate, "[REDACTED]")
+            self.logger.error("Groq API key verification failed: %s", sanitized)
+            self._safe_set_state(
+                "error", getattr(exc, "user_message", "Could not verify key")
+            )
 
     def on_quit(self) -> None:
         """Stop periodic timers and release recording stream cleanly on exit."""

@@ -38,12 +38,19 @@ object PillSpec {
     const val SUCCESS_DURATION_MS = 450L
     const val ERROR_DURATION_MS = 2600L
 
-    // Window content bounds (desktop px) keeping the window as small as the visible
-    // content so idle touches outside the pill fall through to the app underneath.
+    // Window content bounds (desktop px). Tight compact bounds keep idle touch
+    // interception strictly around the visible mic + Send pill so there is no
+    // invisible dead zone and the pill can be dragged flush to the left edge.
+    // The recording bar / error toast lives in a separate overlay window anchored
+    // below the mic window, so the mic window's origin and size never change.
     const val COMPACT_LEFT = 58f
     const val COMPACT_TOP = 0f
     const val COMPACT_RIGHT = 204f
     const val COMPACT_BOTTOM = 104f
+    const val BAR_WINDOW_LEFT = 0f
+    const val BAR_WINDOW_TOP = 90f
+    const val BAR_WINDOW_RIGHT = 220f
+    const val BAR_WINDOW_BOTTOM = 158f
     const val EXPANDED_LEFT = 0f
     const val EXPANDED_TOP = 0f
     const val EXPANDED_RIGHT = 220f

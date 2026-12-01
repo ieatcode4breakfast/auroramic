@@ -34,10 +34,55 @@ class GroqTranscriber:
         chosen_model = config.GROQ_MODEL if model is None else model
         self.model = chosen_model.strip() or config.GROQ_MODEL
 
-    def _redact_secret(self, text: str) -> str:
-        if self.api_key and self.api_key in text:
-            return text.replace(self.api_key, "[REDACTED]")
-        return text
+    MODELS_URL = "https://api.groq.com/openai/v1/models"
+
+    def _redact_secret(self, text: str, extra_secret: str = "") -> str:
+        out = text
+        if self.api_key and self.api_key in out:
+            out = out.replace(self.api_key, "[REDACTED]")
+        if extra_secret and extra_secret in out:
+            out = out.replace(extra_secret, "[REDACTED]")
+        return out
+
+    def verify_api_key(self, raw_key: str) -> str:
+        """Verify a Groq API key against the lightweight models endpoint without spending credits."""
+        cleaned = raw_key.strip().strip('"').strip("'").strip()
+        if (
+            not cleaned
+            or "\r" in raw_key
+            or "\n" in raw_key
+            or any(ord(ch) <= 0x20 or ord(ch) >= 0x7F for ch in cleaned)
+        ):
+            raise TranscriptionError(
+                "Invalid Groq API key format",
+                user_message="Invalid API key",
+            )
+        headers = {"Authorization": f"Bearer {cleaned}"}
+        try:
+            with httpx.Client(timeout=10.0) as client:
+                resp = client.get(self.MODELS_URL, headers=headers)
+        except httpx.TimeoutException as exc:
+            raise TranscriptionError(
+                f"Groq API key check timed out: {self._redact_secret(str(exc), cleaned)}",
+                user_message="Request timed out",
+            ) from exc
+        except httpx.RequestError as exc:
+            raise TranscriptionError(
+                f"Groq API key check network error: {self._redact_secret(str(exc), cleaned)}",
+                user_message="Network error",
+            ) from exc
+        except (UnicodeError, ValueError) as exc:
+            raise TranscriptionError(
+                "Invalid Groq API key format",
+                user_message="Invalid API key",
+            ) from exc
+
+        if resp.status_code >= 400:
+            raise TranscriptionError(
+                f"Groq API key check failed (HTTP {resp.status_code})",
+                user_message=_http_error_user_message(resp.status_code),
+            )
+        return cleaned
 
     def transcribe(self, wav_bytes: bytes, language: str | None = None) -> str:
         """Transcribe WAV audio bytes via Groq Whisper; auto-detects language by default."""

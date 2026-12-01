@@ -20,6 +20,18 @@ object TranscriptionErrors {
         status in 400..499 -> "API error ($status)"
         else -> "Service error"
     }
+
+    fun forKeyCheckStatus(status: Int): String = when {
+        status == 401 || status == 403 -> "That API key didn't work — check and try again"
+        status == 429 -> "Groq is busy right now — try again in a moment"
+        status in 400..499 -> "Groq rejected that request ($status)"
+        else -> "Groq is having trouble right now — try again"
+    }
+}
+
+sealed class ApiKeyVerification {
+    data object Valid : ApiKeyVerification()
+    data class Failed(val message: String) : ApiKeyVerification()
 }
 
 class TranscriptionException(val userMessage: String, detail: String) : Exception(detail)
@@ -83,11 +95,48 @@ class Transcriber {
         }
     }
 
+    fun verifyApiKey(apiKey: String): ApiKeyVerification {
+        if (!ApiKeyRules.isPrintableAsciiNoSpace(apiKey)) {
+            return ApiKeyVerification.Failed("That API key has spaces or invalid characters — check and try again")
+        }
+        val verifyClient = client.newBuilder()
+            .connectTimeout(VERIFY_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(VERIFY_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .callTimeout(VERIFY_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .build()
+
+        val request = try {
+            Request.Builder()
+                .url(MODELS_URL)
+                .header("Authorization", "Bearer $apiKey")
+                .get()
+                .build()
+        } catch (e: IllegalArgumentException) {
+            return ApiKeyVerification.Failed("That API key didn't work — check and try again")
+        }
+
+        val response = try {
+            verifyClient.newCall(request).execute()
+        } catch (e: InterruptedIOException) {
+            return ApiKeyVerification.Failed("Timed out reaching Groq — check your connection")
+        } catch (e: IOException) {
+            return ApiKeyVerification.Failed("Couldn't reach Groq — check your connection")
+        }
+
+        response.use { resp ->
+            if (resp.isSuccessful) return ApiKeyVerification.Valid
+            Log.w(TAG, "API key check failed with HTTP ${resp.code}")
+            return ApiKeyVerification.Failed(TranscriptionErrors.forKeyCheckStatus(resp.code))
+        }
+    }
+
     private companion object {
         const val TAG = "AuroraMic"
         const val API_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
+        const val MODELS_URL = "https://api.groq.com/openai/v1/models"
         const val MODEL = "whisper-large-v3-turbo"
         const val TIMEOUT_SECONDS = 30L
+        const val VERIFY_TIMEOUT_SECONDS = 10L
         val WAV_MEDIA_TYPE = "audio/wav".toMediaType()
     }
 }

@@ -32,7 +32,17 @@ import kotlin.math.sin
  * All coordinates are desktop pixels (ui.py) drawn through a single
  * density * [PillSpec.SCALE] transform.
  */
-class OverlayView(context: Context, private val callbacks: Callbacks) : View(context) {
+class OverlayView(
+    context: Context,
+    private val callbacks: Callbacks,
+    private val mode: Mode = Mode.FULL,
+) : View(context) {
+
+    enum class Mode {
+        FULL,
+        TOP,
+        BAR,
+    }
 
     interface Callbacks {
         fun onMicTap()
@@ -83,6 +93,7 @@ class OverlayView(context: Context, private val callbacks: Callbacks) : View(con
     private var lastFrameAt = stateEnteredAt
 
     private var expanded = false
+    private var collapsePosted = false
     private var barVis = 0f
     private var audioLevel = 0f
     private val barLevels = FloatArray(9)
@@ -107,6 +118,15 @@ class OverlayView(context: Context, private val callbacks: Callbacks) : View(con
         longPressFired = true
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         callbacks.onLongPressMic()
+    }
+
+    private val collapseRunnable = Runnable {
+        collapsePosted = false
+        if (expanded && !wantExpanded() && barVis == 0f) {
+            expanded = false
+            callbacks.onContentSizeChanged()
+            requestLayout()
+        }
     }
 
     init {
@@ -137,14 +157,23 @@ class OverlayView(context: Context, private val callbacks: Callbacks) : View(con
 
         state = next
 
-        val wantExpanded = next == DictationController.State.RECORDING ||
-            (next == DictationController.State.ERROR && errorText.isNotBlank())
-        if (wantExpanded && !expanded) {
-            expanded = true
-            requestLayout()
+        val want = wantExpanded()
+        if (want) {
+            removeCallbacks(collapseRunnable)
+            collapsePosted = false
+            if (!expanded) {
+                expanded = true
+                callbacks.onContentSizeChanged()
+                requestLayout()
+            }
         }
         invalidate()
     }
+
+    private fun wantExpanded(): Boolean = state == DictationController.State.RECORDING ||
+        (state == DictationController.State.ERROR && errorText.isNotBlank())
+
+    val isExpanded: Boolean get() = expanded
 
     fun setInputActive(active: Boolean) {
         if (inputActive == active) return
@@ -161,20 +190,34 @@ class OverlayView(context: Context, private val callbacks: Callbacks) : View(con
 
     // -- Layout ---------------------------------------------------------------
 
-    private fun desiredContentRect(): RectF = if (expanded) {
-        RectF(
-            PillSpec.EXPANDED_LEFT,
-            PillSpec.EXPANDED_TOP,
-            PillSpec.EXPANDED_RIGHT,
-            PillSpec.EXPANDED_BOTTOM,
-        )
-    } else {
-        RectF(
+    private fun desiredContentRect(): RectF = when (mode) {
+        Mode.TOP -> RectF(
             PillSpec.COMPACT_LEFT,
             PillSpec.COMPACT_TOP,
             PillSpec.COMPACT_RIGHT,
             PillSpec.COMPACT_BOTTOM,
         )
+        Mode.BAR -> RectF(
+            PillSpec.BAR_WINDOW_LEFT,
+            PillSpec.BAR_WINDOW_TOP,
+            PillSpec.BAR_WINDOW_RIGHT,
+            PillSpec.BAR_WINDOW_BOTTOM,
+        )
+        Mode.FULL -> if (expanded) {
+            RectF(
+                PillSpec.EXPANDED_LEFT,
+                PillSpec.EXPANDED_TOP,
+                PillSpec.EXPANDED_RIGHT,
+                PillSpec.EXPANDED_BOTTOM,
+            )
+        } else {
+            RectF(
+                PillSpec.COMPACT_LEFT,
+                PillSpec.COMPACT_TOP,
+                PillSpec.COMPACT_RIGHT,
+                PillSpec.COMPACT_BOTTOM,
+            )
+        }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -186,12 +229,13 @@ class OverlayView(context: Context, private val callbacks: Callbacks) : View(con
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        callbacks.onContentSizeChanged()
     }
 
     override fun onDetachedFromWindow() {
         removeCallbacks(longPressRunnable)
+        removeCallbacks(collapseRunnable)
         longPressPosted = false
+        collapsePosted = false
         dragging = false
         super.onDetachedFromWindow()
     }
@@ -209,7 +253,7 @@ class OverlayView(context: Context, private val callbacks: Callbacks) : View(con
                 longPressFired = false
                 longPressPosted = false
                 val (x, y) = toDesktop(event)
-                if (isMicHit(x, y) && state != DictationController.State.RECORDING) {
+                if (mode != Mode.BAR && isMicHit(x, y) && state != DictationController.State.RECORDING) {
                     longPressPosted = true
                     postDelayed(longPressRunnable, LONG_PRESS_MS)
                 }
@@ -270,6 +314,12 @@ class OverlayView(context: Context, private val callbacks: Callbacks) : View(con
     private fun handleTap(x: Float, y: Float) {
         if (state == DictationController.State.ERROR) {
             callbacks.onDismissError()
+            return
+        }
+        if (mode == Mode.BAR) {
+            if (state == DictationController.State.RECORDING) {
+                if (isCancelHit(x, y)) callbacks.onCancelTap() else callbacks.onMicTap()
+            }
             return
         }
         if (isSendHit(x, y)) {
@@ -339,7 +389,7 @@ class OverlayView(context: Context, private val callbacks: Callbacks) : View(con
     private fun drawContent(canvas: Canvas, now: Long) {
         val shake = errorShake(now)
 
-        if (barVis > 0.005f) {
+        if (mode != Mode.TOP && barVis > 0.005f) {
             val targetY = if (barIsError) PillSpec.TOAST_CENTER_Y else PillSpec.BAR_CENTER_Y
             val shownY = lerp(PillSpec.TOP_CENTER_Y + 28f, targetY, barVis)
             val layer = canvas.saveLayerAlpha(
@@ -354,8 +404,10 @@ class OverlayView(context: Context, private val callbacks: Callbacks) : View(con
             canvas.restoreToCount(layer)
         }
 
-        drawSendTab(canvas, shake)
-        drawTopPill(canvas, now, shake)
+        if (mode != Mode.BAR) {
+            drawSendTab(canvas, shake)
+            drawTopPill(canvas, now, shake)
+        }
     }
 
     private fun drawTopPill(canvas: Canvas, now: Long, shake: Float) {
@@ -779,9 +831,9 @@ class OverlayView(context: Context, private val callbacks: Callbacks) : View(con
             if (state != DictationController.State.ERROR && errorText.isNotBlank()) {
                 errorText = ""
             }
-            if (expanded) {
-                expanded = false
-                post { requestLayout() }
+            if (expanded && !collapsePosted && !wantExpanded()) {
+                collapsePosted = true
+                post(collapseRunnable)
             }
         }
 

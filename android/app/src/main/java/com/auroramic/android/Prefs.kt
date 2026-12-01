@@ -1,6 +1,7 @@
 package com.auroramic.android
 
 import android.content.Context
+import android.content.SharedPreferences
 
 /** Private app storage: Groq key and the floating overlay position. */
 object Prefs {
@@ -9,6 +10,7 @@ object Prefs {
     private const val KEY_FRAME_X = "overlay_frame_x_dp"
     private const val KEY_FRAME_Y = "overlay_frame_y_dp"
     private const val KEY_MIC_REQUESTED = "mic_permission_requested"
+    const val KEY_ENABLED = "auroramic_enabled"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -35,5 +37,26 @@ object Prefs {
 
     fun setMicRequested(context: Context) {
         prefs(context).edit().putBoolean(KEY_MIC_REQUESTED, true).apply()
+    }
+
+    fun isEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_ENABLED, true)
+
+    fun setEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
+    }
+
+    fun registerListener(
+        context: Context,
+        listener: SharedPreferences.OnSharedPreferenceChangeListener,
+    ) {
+        prefs(context).registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun unregisterListener(
+        context: Context,
+        listener: SharedPreferences.OnSharedPreferenceChangeListener,
+    ) {
+        prefs(context).unregisterOnSharedPreferenceChangeListener(listener)
     }
 }

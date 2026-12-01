@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
@@ -28,6 +29,11 @@ class AuroraAccessibilityService : AccessibilityService(), DictationController.T
     private var inputActive = false
 
     private val evaluateRunnable = Runnable { evaluateVisibility() }
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == Prefs.KEY_ENABLED) {
+            handler.post { onMasterEnabledChanged(Prefs.isEnabled(this)) }
+        }
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -36,12 +42,14 @@ class AuroraAccessibilityService : AccessibilityService(), DictationController.T
         overlay = window
         DictationController.attach(this, window, this)
         DictationController.onStateChanged = { scheduleEvaluate() }
+        Prefs.registerListener(this, prefsListener)
         scheduleEvaluate()
     }
 
     // -- Visibility rule ------------------------------------------------------
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (!Prefs.isEnabled(this)) return
         val type = event?.eventType ?: return
         if (
             type == AccessibilityEvent.TYPE_VIEW_FOCUSED ||
@@ -61,7 +69,26 @@ class AuroraAccessibilityService : AccessibilityService(), DictationController.T
         handler.postDelayed(evaluateRunnable, EVALUATE_DEBOUNCE_MS)
     }
 
+    private fun onMasterEnabledChanged(enabled: Boolean) {
+        if (!enabled) {
+            DictationController.pauseAll()
+            if (inputActive) {
+                inputActive = false
+                overlay?.setInputActive(false)
+            }
+        } else {
+            scheduleEvaluate()
+        }
+    }
+
     private fun evaluateVisibility() {
+        if (!Prefs.isEnabled(this)) {
+            if (inputActive) {
+                inputActive = false
+                overlay?.setInputActive(false)
+            }
+            return
+        }
         val active = try {
             val focused = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             if (focused != null && focused.isEditable) {
@@ -372,6 +399,7 @@ class AuroraAccessibilityService : AccessibilityService(), DictationController.T
 
     @Suppress("DEPRECATION")
     private fun teardown() {
+        Prefs.unregisterListener(this, prefsListener)
         handler.removeCallbacksAndMessages(null)
         DictationController.detach()
         overlay?.destroy()

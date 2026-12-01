@@ -134,6 +134,29 @@ object DictationController {
         if (state == State.ERROR) updateState(State.IDLE)
     }
 
+    /** Cancels any in-flight recording, transcription, or toast when AuroraMic is toggled off. */
+    fun pauseAll() {
+        val context = appContext
+        generation++
+        pendingEnterOnFinish = false
+        autoStopJob?.cancel()
+        autoStopJob = null
+        autoResetJob?.cancel()
+        autoResetJob = null
+        if (state != State.IDLE) {
+            updateState(State.IDLE)
+        }
+        target?.endSession()
+        if (AudioCapture.isRecording) {
+            scope.launch {
+                withContext(Dispatchers.IO) { AudioCapture.cancel() }
+                context?.let { RecorderService.stop(it) }
+            }
+        } else {
+            context?.let { RecorderService.stop(it) }
+        }
+    }
+
     /** Called by RecorderService when the mic could not be opened. */
     fun onCaptureFailed(reason: String) {
         Log.w(TAG, "Capture failed: $reason")

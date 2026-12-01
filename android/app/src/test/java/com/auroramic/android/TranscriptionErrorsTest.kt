@@ -33,4 +33,33 @@ class TranscriptionErrorsTest {
         assertEquals("Service error", TranscriptionErrors.forStatus(500))
         assertEquals("Service error", TranscriptionErrors.forStatus(503))
     }
+
+    @Test
+    fun `key check maps auth and rate limit failures clearly`() {
+        assertEquals(
+            "That API key didn't work — check and try again",
+            TranscriptionErrors.forKeyCheckStatus(401),
+        )
+        assertEquals(
+            "That API key didn't work — check and try again",
+            TranscriptionErrors.forKeyCheckStatus(403),
+        )
+        assertEquals(
+            "Groq is busy right now — try again in a moment",
+            TranscriptionErrors.forKeyCheckStatus(429),
+        )
+        assertEquals(
+            "Groq is having trouble right now — try again",
+            TranscriptionErrors.forKeyCheckStatus(503),
+        )
+    }
+
+    @Test
+    fun `verifyApiKey rejects invalid characters safely without crashing`() {
+        val transcriber = Transcriber()
+        for (bad in listOf("", "   ", "gsk_abc def", "“gsk_smart”", "gsk_é")) {
+            val result = transcriber.verifyApiKey(bad)
+            org.junit.Assert.assertTrue(result is ApiKeyVerification.Failed)
+        }
+    }
 }

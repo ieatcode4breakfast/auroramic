@@ -940,45 +940,63 @@ def main_verify() -> None:
                     ui._on_release(make_mouse_event(API_KEY_SAVE_CX, API_KEY_INPUT_ROW_CY))
                     assert ui._state == "api_key" and ui._api_key_shake_at > 0.0
 
-                    # Enter dummy key cleanly -> saves to temp .env, hot-reloads app, switches to Update label
+                    # Enter dummy key cleanly -> verifies on background thread, saves to temp .env, hot-reloads app
+                    verify_patch = patch.object(
+                        app.transcriber,
+                        "verify_api_key",
+                        side_effect=lambda raw_key: raw_key.strip(),
+                    )
+                    verify_patch.start()
                     ui._api_key_var.set("gsk_e2e_test_value_123")
                     ui._on_press(make_mouse_event(API_KEY_SAVE_CX, API_KEY_INPUT_ROW_CY))
                     ui._on_release(make_mouse_event(API_KEY_SAVE_CX, API_KEY_INPUT_ROW_CY))
-                    assert app.transcriber.api_key == "gsk_e2e_test_value_123"
-                    assert config.GROQ_API_KEY == "gsk_e2e_test_value_123"
-                    assert tmp_env_path.read_text(encoding="utf-8") == "GROQ_API_KEY=gsk_e2e_test_value_123\n"
-                    assert ui._state == "success"
-                    assert ui._api_key_var.get() == ""
 
-                    # 3) Re-open right-click menu -> label is now "Update Groq API key"; test Cancel button
-                    ui._on_right_click(make_mouse_event(TOP_CENTER_X, TOP_CENTER_Y, 500, 500))
-                    assert popup.api_key_label == API_KEY_UPDATE_LABEL
-                    kl2, kt2, kr2, kb2 = popup.api_key_item_rect_screen()
-                    ui._on_quit_release(
-                        make_mouse_event(10, 10, int(round(0.5 * (kl2 + kr2))), int(round(0.5 * (kt2 + kb2))))
-                    )
-                    assert ui._state == "api_key"
-                    ui._on_press(make_mouse_event(API_KEY_CANCEL_CX, API_KEY_INPUT_ROW_CY))
-                    ui._on_release(make_mouse_event(API_KEY_CANCEL_CX, API_KEY_INPUT_ROW_CY))
-                    assert ui._state == "idle" and ui.is_api_key_open() is False
+                    def after_api_key_saved():
+                        try:
+                            verify_patch.stop()
+                            assert app.transcriber.api_key == "gsk_e2e_test_value_123"
+                            assert config.GROQ_API_KEY == "gsk_e2e_test_value_123"
+                            assert tmp_env_path.read_text(encoding="utf-8") == "GROQ_API_KEY=gsk_e2e_test_value_123\n"
+                            assert ui._state == "success"
+                            assert ui._api_key_var.get() == ""
 
-                    # 4) Re-open and click Row 0 ("Quit AuroraMic") -> cleanly quits
-                    ui._on_right_click(make_mouse_event(TOP_CENTER_X, TOP_CENTER_Y, 500, 500))
-                    assert ui._quit_open is True and popup.visible is True
-                    ql, qt, qr, qb = popup.quit_item_rect_screen()
-                    qcx = int(round(0.5 * (ql + qr)))
-                    qcy = int(round(0.5 * (qt + qb)))
-                    cur_pos[0], cur_pos[1] = qcx, qcy
-                    results["quit_popup"] = {
-                        "size": q_size,
-                        "outside_dismissed": True,
-                        "api_key_flow": "verified",
-                        "ulw": (popup.last_ulw_ok, popup.last_ulw_error),
-                    }
-                    stop_quit_patches()
-                    restore_env_state()
-                    ui._on_quit_release(make_mouse_event(10, 10, qcx, qcy))
-                    assert ui._quit_open is False
+                            # 3) Re-open right-click menu -> label is now "Update Groq API key"; test Cancel button
+                            ui._on_right_click(make_mouse_event(TOP_CENTER_X, TOP_CENTER_Y, 500, 500))
+                            assert popup.api_key_label == API_KEY_UPDATE_LABEL
+                            kl2, kt2, kr2, kb2 = popup.api_key_item_rect_screen()
+                            ui._on_quit_release(
+                                make_mouse_event(10, 10, int(round(0.5 * (kl2 + kr2))), int(round(0.5 * (kt2 + kb2))))
+                            )
+                            assert ui._state == "api_key"
+                            ui._on_press(make_mouse_event(API_KEY_CANCEL_CX, API_KEY_INPUT_ROW_CY))
+                            ui._on_release(make_mouse_event(API_KEY_CANCEL_CX, API_KEY_INPUT_ROW_CY))
+                            assert ui._state == "idle" and ui.is_api_key_open() is False
+
+                            # 4) Re-open and click Row 0 ("Quit AuroraMic") -> cleanly quits
+                            ui._on_right_click(make_mouse_event(TOP_CENTER_X, TOP_CENTER_Y, 500, 500))
+                            assert ui._quit_open is True and popup.visible is True
+                            ql, qt, qr, qb = popup.quit_item_rect_screen()
+                            qcx = int(round(0.5 * (ql + qr)))
+                            qcy = int(round(0.5 * (qt + qb)))
+                            cur_pos[0], cur_pos[1] = qcx, qcy
+                            results["quit_popup"] = {
+                                "size": q_size,
+                                "outside_dismissed": True,
+                                "api_key_flow": "verified",
+                                "ulw": (popup.last_ulw_ok, popup.last_ulw_error),
+                            }
+                            stop_quit_patches()
+                            restore_env_state()
+                            ui._on_quit_release(make_mouse_event(10, 10, qcx, qcy))
+                            assert ui._quit_open is False
+                        except BaseException as exc:
+                            verify_patch.stop()
+                            stop_quit_patches()
+                            restore_env_state()
+                            fail_out(exc)
+
+                    wait_for(lambda: ui._state == "success", after_api_key_saved, timeout=2.0)
+                    return
                 except BaseException as exc:
                     stop_quit_patches()
                     restore_env_state()

@@ -43,7 +43,21 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -51,6 +65,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,6 +125,7 @@ fun SetupScreen(refreshKey: Int) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
 
+    var appEnabled by remember(refreshKey) { mutableStateOf(Prefs.isEnabled(context)) }
     var savedKey by remember(refreshKey) { mutableStateOf(Prefs.apiKey(context)) }
     var micGranted by remember(refreshKey) {
         mutableStateOf(checkPermission(context, Manifest.permission.RECORD_AUDIO))
@@ -120,6 +139,8 @@ fun SetupScreen(refreshKey: Int) {
     var rawKey by remember { mutableStateOf("") }
     var revealed by remember { mutableStateOf(false) }
     var keyError by remember { mutableStateOf<String?>(null) }
+    var verifyingKey by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
 
     val accessibilityEnabled = remember(refreshKey) { isAccessibilityEnabled(context) }
 
@@ -134,15 +155,36 @@ fun SetupScreen(refreshKey: Int) {
     ) { granted -> notificationsGranted = granted }
 
     val saveKey: () -> Unit = {
-        when (val result = ApiKeyRules.validate(rawKey)) {
-            is ApiKeyRules.Result.Valid -> {
-                Prefs.saveApiKey(context, result.key)
-                savedKey = result.key
-                rawKey = ""
-                keyError = null
+        if (!verifyingKey) {
+            when (val result = ApiKeyRules.validate(rawKey)) {
+                is ApiKeyRules.Result.Valid -> {
+                    verifyingKey = true
+                    keyError = null
+                    coroutineScope.launch {
+                        try {
+                            val check = withContext(Dispatchers.IO) {
+                                Transcriber().verifyApiKey(result.key)
+                            }
+                            when (check) {
+                                ApiKeyVerification.Valid -> {
+                                    Prefs.saveApiKey(context, result.key)
+                                    savedKey = result.key
+                                    rawKey = ""
+                                    keyError = null
+                                }
+                                is ApiKeyVerification.Failed -> {
+                                    keyError = check.message
+                                }
+                            }
+                        } finally {
+                            verifyingKey = false
+                        }
+                    }
+                }
+                ApiKeyRules.Result.Empty -> keyError = "Paste your API key first"
+                ApiKeyRules.Result.Multiline -> keyError = "Your API key should be on a single line"
+                ApiKeyRules.Result.InvalidChars -> keyError = "That API key has spaces or invalid characters — check and try again"
             }
-            ApiKeyRules.Result.Empty -> keyError = "API key cannot be empty"
-            ApiKeyRules.Result.Multiline -> keyError = "API key must be a single line"
         }
     }
 
@@ -155,12 +197,17 @@ fun SetupScreen(refreshKey: Int) {
                 .verticalScroll(rememberScrollState())
                 .imePadding()
                 .padding(horizontal = 20.dp)
-                .padding(top = 20.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(top = 24.dp, bottom = 36.dp),
         ) {
-            Header()
+            Header(
+                enabled = appEnabled,
+                onEnabledChange = { checked ->
+                    appEnabled = checked
+                    Prefs.setEnabled(context, checked)
+                },
+            )
 
-            StepCard(1, "Groq API key", savedKey != null) {
+            SetupSection(1, "Groq API key", savedKey != null) {
                 OutlinedTextField(
                     value = rawKey,
                     onValueChange = {
@@ -168,7 +215,7 @@ fun SetupScreen(refreshKey: Int) {
                         keyError = null
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Groq API key") },
+                    label = { Text("Paste your API key") },
                     placeholder = { Text("gsk_…", color = TextMuted) },
                     singleLine = true,
                     visualTransformation = if (revealed) {
@@ -176,33 +223,53 @@ fun SetupScreen(refreshKey: Int) {
                     } else {
                         PasswordVisualTransformation()
                     },
+                    trailingIcon = {
+                        IconButton(onClick = { revealed = !revealed }) {
+                            EyeIcon(revealed = revealed, tint = TextMuted)
+                        }
+                    },
                     colors = auroraFieldColors(),
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        keyError?.let { Text(it, color = ErrorRed, fontSize = 13.sp) }
+                        savedKey?.let {
+                            Text("Saved ••••${it.takeLast(4)}", color = SuccessGreen, fontSize = 13.sp)
+                        }
+                        Text(
+                            "Get a free Groq API key",
+                            color = AccentBlue,
+                            fontSize = 13.sp,
+                            modifier = Modifier.clickable { openUrl(context, GROQ_SIGNUP_URL) },
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
                     Button(
                         onClick = saveKey,
-                        enabled = rawKey.isNotBlank(),
+                        enabled = rawKey.isNotBlank() && !verifyingKey,
                         colors = primaryButtonColors(),
                     ) {
-                        Text(if (savedKey == null) "Save" else "Update")
+                        Text(
+                            when {
+                                verifyingKey -> "Checking…"
+                                savedKey == null -> "Save"
+                                else -> "Update"
+                            },
+                        )
                     }
-                    Spacer(Modifier.width(4.dp))
-                    TextButton(onClick = { revealed = !revealed }) {
-                        Text(if (revealed) "Hide" else "Show", color = AccentBlue)
-                    }
-                }
-                keyError?.let { Text(it, color = ErrorRed, fontSize = 13.sp) }
-                savedKey?.let {
-                    Text("Key saved ••••${it.takeLast(4)}", color = SuccessGreen, fontSize = 13.sp)
-                }
-                TextButton(onClick = { openUrl(context, GROQ_SIGNUP_URL) }) {
-                    Text("Sign up for a free Groq API key", color = AccentBlue, fontSize = 13.sp)
                 }
             }
 
-            StepCard(2, "Microphone access", micGranted) {
+            SetupSection(2, "Microphone", micGranted) {
                 StatusLine(
-                    text = if (micGranted) "Granted" else "Required to record",
+                    text = if (micGranted) "Allowed" else "Needed to hear your voice",
                     done = micGranted,
                 )
                 if (!micGranted) {
@@ -225,58 +292,64 @@ fun SetupScreen(refreshKey: Int) {
                     ) {
                         Text(
                             if (permanentlyDenied) {
-                                "Open app settings"
+                                "Open settings"
                             } else {
-                                "Grant microphone access"
+                                "Allow microphone"
                             },
                         )
                     }
                     Text(
-                        "Audio is captured in memory only while you dictate, then sent to Groq.",
+                        "Only listens while you're recording, then sends the clip to Groq to turn into text.",
                         color = TextMuted,
                         fontSize = 12.sp,
                     )
                 }
             }
 
-            StepCard(3, "Notifications", notificationsGranted) {
+            SetupSection(3, "Notifications", notificationsGranted) {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                    StatusLine(text = "No permission needed on this version", done = true)
+                    StatusLine(text = "Ready to go", done = true)
                 } else if (notificationsGranted) {
                     StatusLine(text = "Allowed", done = true)
                 } else {
-                    StatusLine(text = "Optional — shows the recording notification", done = false)
+                    StatusLine(text = "Optional — shows a banner while recording", done = false)
                     Button(
                         onClick = {
                             notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         },
                         colors = primaryButtonColors(),
                     ) {
-                        Text("Allow notifications")
+                        Text("Allow")
                     }
                 }
             }
 
-            StepCard(4, "Accessibility service", accessibilityEnabled) {
-                StatusLine(
-                    text = if (accessibilityEnabled) "Enabled" else "Not enabled",
-                    done = accessibilityEnabled,
-                )
-                Button(
-                    onClick = { openAccessibilitySettings(context) },
-                    colors = primaryButtonColors(),
+            SetupSection(4, "Typing access", accessibilityEnabled) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(if (accessibilityEnabled) "Accessibility settings" else "Enable AuroraMic")
+                    StatusLine(
+                        text = if (accessibilityEnabled) "On" else "Off",
+                        done = accessibilityEnabled,
+                    )
+                    Button(
+                        onClick = { openAccessibilitySettings(context) },
+                        colors = primaryButtonColors(),
+                    ) {
+                        Text(if (accessibilityEnabled) "Open settings" else "Turn on")
+                    }
                 }
                 Text(
-                    "On Android 13+, if the toggle is greyed out: App info → ⋮ → " +
-                        "Allow restricted settings, then try again.",
+                    "If the switch is greyed out, open App info → ⋮ → Allow restricted settings, " +
+                        "then come back here.",
                     color = Amber,
                     fontSize = 12.sp,
                 )
             }
 
-            StepCard(5, "Try it", false) {
+            SetupSection(5, "Try it out", done = null) {
                 var testText by remember { mutableStateOf("") }
                 var lastSent by remember { mutableStateOf("") }
                 OutlinedTextField(
@@ -287,7 +360,7 @@ fun SetupScreen(refreshKey: Int) {
                         .heightIn(min = 96.dp),
                     placeholder = {
                         Text(
-                            "Focus this field, then tap the floating mic and speak.",
+                            "Tap here, tap the floating mic, and start talking.",
                             color = TextMuted,
                         )
                     },
@@ -308,25 +381,27 @@ fun SetupScreen(refreshKey: Int) {
                     Text("Sent: $lastSent", color = SuccessGreen, fontSize = 13.sp)
                 }
                 Text(
-                    "The pill appears only while a text field is focused and types " +
-                        "straight into it at the cursor.",
+                    "The floating mic shows up whenever you're typing and puts your words right " +
+                        "where you left off. Hold the mic button anytime to open this screen.",
                     color = TextMuted,
                     fontSize = 12.sp,
                 )
             }
-
-            Text(
-                "Long-press the floating pill to come back to this screen.",
-                color = TextMuted,
-                fontSize = 12.sp,
-            )
         }
     }
 }
 
 @Composable
-private fun Header() {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun Header(
+    enabled: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Image(
             painter = painterResource(R.drawable.auroramic_logo),
             contentDescription = null,
@@ -334,48 +409,151 @@ private fun Header() {
                 .size(56.dp)
                 .clip(RoundedCornerShape(14.dp)),
         )
-        Spacer(Modifier.width(14.dp))
-        Column {
-            Text("AuroraMic", color = TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(12.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(
-                "Floating voice-to-text for any app, powered by Groq Whisper.",
-                color = TextMuted,
-                fontSize = 13.sp,
+                "AuroraMic",
+                color = TextPrimary,
+                fontSize = 23.sp,
+                lineHeight = 25.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                if (enabled) {
+                    "Voice typing in any app"
+                } else {
+                    "Paused — switch back on anytime"
+                },
+                color = if (enabled) TextMuted else Amber,
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        CompactSwitch(
+            checked = enabled,
+            onCheckedChange = onEnabledChange,
+        )
+    }
+}
+
+@Composable
+private fun CompactSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) AccentBlue else Color(0xFF262834),
+        label = "switchTrack",
+    )
+    val thumbColor by animateColorAsState(
+        targetValue = if (checked) Color.White else TextMuted,
+        label = "switchThumb",
+    )
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 18.dp else 0.dp,
+        label = "switchOffset",
+    )
+    Box(
+        modifier = Modifier
+            .size(width = 40.dp, height = 22.dp)
+            .clip(CircleShape)
+            .background(trackColor)
+            .border(
+                width = 1.dp,
+                color = if (checked) AccentBlue else CardBorder,
+                shape = CircleShape,
+            )
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onValueChange = onCheckedChange,
+            )
+            .padding(3.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .size(16.dp)
+                .clip(CircleShape)
+                .background(thumbColor),
+        )
+    }
+}
+
+@Composable
+private fun EyeIcon(revealed: Boolean, tint: Color) {
+    Canvas(modifier = Modifier.size(20.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(
+            width = 1.7.dp.toPx(),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        )
+        // Smooth rounded eye contour (cubic curves with gentle rounded ends, no sharp corners).
+        val eye = Path().apply {
+            moveTo(w * 0.10f, h * 0.50f)
+            cubicTo(w * 0.16f, h * 0.25f, w * 0.34f, h * 0.18f, w * 0.50f, h * 0.18f)
+            cubicTo(w * 0.66f, h * 0.18f, w * 0.84f, h * 0.25f, w * 0.90f, h * 0.50f)
+            cubicTo(w * 0.84f, h * 0.75f, w * 0.66f, h * 0.82f, w * 0.50f, h * 0.82f)
+            cubicTo(w * 0.34f, h * 0.82f, w * 0.16f, h * 0.75f, w * 0.10f, h * 0.50f)
+            close()
+        }
+        drawPath(eye, color = tint, style = stroke)
+        drawCircle(
+            color = tint,
+            radius = h * 0.135f,
+            center = Offset(w * 0.5f, h * 0.5f),
+            style = stroke,
+        )
+        if (revealed) {
+            drawLine(
+                color = tint,
+                start = Offset(w * 0.18f, h * 0.82f),
+                end = Offset(w * 0.82f, h * 0.18f),
+                strokeWidth = 1.7.dp.toPx(),
+                cap = StrokeCap.Round,
             )
         }
     }
 }
 
 @Composable
-private fun StepCard(
+private fun SetupSection(
     number: Int,
     title: String,
-    done: Boolean,
+    done: Boolean?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(CardBg)
-            .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
-            .padding(16.dp),
+            .padding(vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(9.dp)
-                    .clip(CircleShape)
-                    .background(if (done) SuccessGreen else PendingDot),
-            )
-            Spacer(Modifier.width(10.dp))
             Text(
                 "$number. $title",
                 color = TextPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
             )
+            if (done != null) {
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(if (done) SuccessGreen else PendingDot),
+                )
+            }
         }
         content()
     }

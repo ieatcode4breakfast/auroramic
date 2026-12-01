@@ -43,4 +43,13 @@ class ApiKeyRulesTest {
         val result = ApiKeyRules.validate(" \"gsk_xyz\" ")
         assertEquals("gsk_xyz", (result as ApiKeyRules.Result.Valid).key)
     }
+
+    @Test
+    fun `spaces smart quotes control chars and non-ascii are rejected`() {
+        assertTrue(ApiKeyRules.validate("gsk_abc def") is ApiKeyRules.Result.InvalidChars)
+        assertTrue(ApiKeyRules.validate("gsk_abc\tdef") is ApiKeyRules.Result.InvalidChars)
+        assertTrue(ApiKeyRules.validate("“gsk_smart_quotes”") is ApiKeyRules.Result.InvalidChars)
+        assertTrue(ApiKeyRules.validate("gsk_café") is ApiKeyRules.Result.InvalidChars)
+        assertTrue(ApiKeyRules.validate("gsk_\u007F") is ApiKeyRules.Result.InvalidChars)
+    }
 }

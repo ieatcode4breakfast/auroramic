@@ -7,7 +7,11 @@ object ApiKeyRules {
         data class Valid(val key: String) : Result
         data object Empty : Result
         data object Multiline : Result
+        data object InvalidChars : Result
     }
+
+    fun isPrintableAsciiNoSpace(key: String): Boolean =
+        key.isNotEmpty() && key.all { it.code in 0x21..0x7E }
 
     fun clean(raw: String): String {
         val trimmed = raw.trim()
@@ -25,6 +29,7 @@ object ApiKeyRules {
         if (raw.contains('\n') || raw.contains('\r')) return Result.Multiline
         val cleaned = clean(raw)
         if (cleaned.isEmpty()) return Result.Empty
+        if (!isPrintableAsciiNoSpace(cleaned)) return Result.InvalidChars
         return Result.Valid(cleaned)
     }
 }
